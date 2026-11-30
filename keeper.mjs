@@ -5,6 +5,9 @@
 //   node keeper.mjs --login     a visible window: sign in to Penpot (and open a file, or it makes "Agents");
 //                               it saves the sign-in and the file and closes by itself
 //   node keeper.mjs --probe     no window: open the file, list the menus it finds, save probe.png (for debugging)
+//   POST http://127.0.0.1:9011/open {"fileId", "teamId"}   while running: switch the tab to another file (a DropBox
+//                               design project) and answer once MCP is connected there; one switch at a time.
+//                               KEEPER_PORT sets the port.
 //   node keeper.mjs             no window: open the file, click File → MCP Server → Connect, and keep it connected
 //                               (checks every minute; reconnects, or reloads the file, when the connection drops)
 //
@@ -13,6 +16,7 @@
 // state.json (the file's address), keeper.log. PENPOT_URL sets Penpot's address (default http://localhost:9001).
 import { chromium } from 'playwright';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -37,11 +41,19 @@ const sessionFile = join(here, 'session.json');
 
 // Penpot's auth cookie has no expiry, so the browser drops it when it closes: keep a copy, with an expiry.
 async function saveSession() {
-  const cookies = (await context.cookies(PENPOT)).map(c => ({ ...c, expires: c.expires > 0 ? c.expires : Math.floor(Date.now() / 1000) + 30 * 86400 }));
+  const cookies = (await context.cookies(PENPOT)).filter(c => c.name !== 'dropbox_penpot_key')
+    .map(c => ({ ...c, expires: c.expires > 0 ? c.expires : Math.floor(Date.now() / 1000) + 30 * 86400 }));
   if (cookies.length) writeFileSync(sessionFile, JSON.stringify(cookies, null, 1), { mode: 0o600 });
   return cookies.length;
 }
 try { await context.addCookies(JSON.parse(readFileSync(sessionFile, 'utf8'))); } catch {}
+// Penpot served through DropBox (PENPOT_URL https://…:9444): DropBox lets this browser in with a key, sent as a
+// cookie so Penpot's WebSockets (the MCP plugin) carry it too. PENPOT_PROXY_KEY_FILE, default DropBox's file.
+const keyFile = process.env.PENPOT_PROXY_KEY_FILE || join(process.env.HOME, '.config/dropbox/penpot-keeper-key');
+try {
+  const key = readFileSync(keyFile, 'utf8').trim();
+  if (key && PENPOT.startsWith('https://')) await context.addCookies([{ name: 'dropbox_penpot_key', value: key, url: PENPOT, httpOnly: true, secure: true, sameSite: 'Lax' }]);
+} catch {}
 
 // Penpot's own API, called from the signed-in page (the auth cookie goes with it).
 const rpc = (cmd, body) => page.evaluate(async ([cmd, body]) => {
@@ -85,7 +97,7 @@ if (mode === '--login') {
   process.exit(0);
 }
 
-const { fileUrl } = readState();
+let { fileUrl } = readState();
 if (!fileUrl) {
   log('No file yet: run `node keeper.mjs --login` first.');
   await context.close();
@@ -147,10 +159,42 @@ if (mode === '--probe') {
   process.exit(0);
 }
 
+// Switch to another file on request (DropBox's design projects): one at a time, answered when MCP is connected.
+let queue = Promise.resolve();
+const fileOf = u => (u.match(/file-id=([\w-]+)/) || [])[1];
+createServer((req, res) => {
+  const reply = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+  if (req.method === 'GET' && req.url === '/status') return reply(200, { file: fileOf(fileUrl) });
+  if (req.method !== 'POST' || req.url !== '/open') return reply(404, { error: 'POST /open {fileId, teamId}' });
+  let body = '';
+  req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
+  req.on('end', () => {
+    let want;
+    try { want = JSON.parse(body); } catch { return reply(400, { error: 'JSON body: {fileId, teamId}' }); }
+    if (!/^[\w-]{8,64}$/.test(want.fileId || '') || (want.teamId && !/^[\w-]{8,64}$/.test(want.teamId))) return reply(400, { error: 'bad fileId or teamId' });
+    queue = queue.then(async () => {
+      try {
+        if (fileOf(fileUrl) !== want.fileId) {
+          fileUrl = `${PENPOT}/#/workspace?${want.teamId ? `team-id=${want.teamId}&` : ''}file-id=${want.fileId}`;
+          await openFile();
+          log('switched to file', want.fileId, await connect());
+        } else if (!(await isConnected())) {
+          log('reconnecting on request', await connect());
+        }
+        reply(200, { file: want.fileId, connected: true });
+      } catch (e) {
+        log('switch failed:', e.message);
+        reply(502, { error: e.message });
+      }
+    });
+  });
+}).listen(Number(process.env.KEEPER_PORT || 9011), '127.0.0.1');
+
 // Keep it connected.
 let failures = 0, started = false;
 for (;;) {
   try {
+    await queue;   // a switch in progress finishes first
     if (!started || !(await isConnected())) {
       if (started) log('not connected: reconnecting');
       if (failures % 3 === 0) await openFile();   // every third failure reloads the file
