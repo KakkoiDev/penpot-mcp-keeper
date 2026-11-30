@@ -106,9 +106,13 @@ if (!fileUrl) {
 }
 
 async function openFile() {
+  // Another file of the same Penpot differs only after '#': Penpot's app would not reload, so reload it.
   await page.goto(fileUrl, { waitUntil: 'domcontentloaded' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
   if (/login|auth/.test(page.url())) throw new Error('signed out: run `node keeper.mjs --login` again');
-  await page.waitForTimeout(8000);   // the workspace loads its fonts, plugins and the file
+  // The workspace loads its fonts, plugins and the file; the MCP plugin shows its button when ready.
+  await page.getByText('MCP', { exact: true }).first().waitFor({ state: 'visible', timeout: 45_000 }).catch(() => {});
+  await page.waitForTimeout(2000);
 }
 
 // Penpot 2.18: the workspace toolbar has an "MCP" button; the MCP plugin connects when the file opens, and the
