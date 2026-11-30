@@ -28,7 +28,10 @@ node keeper.mjs --probe     # no window: opens the file and says whether MCP is 
 ./install.sh                # macOS: run it at login, keep it running (log: keeper.log)
 ```
 
-`PENPOT_URL` sets Penpot's address (default `http://localhost:9001`). To stop the service:
+`PENPOT_URL` sets Penpot's address; otherwise `penpotUrl` in `state.json`, else `http://localhost:9001`. Behind a proxy
+that needs a key (DropBox's), the key file in `PENPOT_PROXY_KEY_FILE` is sent as the `dropbox_penpot_key` cookie.
+While it runs, `POST http://127.0.0.1:9011/open {"fileId", "teamId"}` switches its tab to another file and answers
+once MCP is connected there (one switch at a time). To stop the service:
 `launchctl bootout gui/$(id -u)/dev.penpot-mcp-keeper`.
 
 ## Connect an agent

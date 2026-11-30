@@ -13,7 +13,7 @@ cat > "$plist" <<PLIST
   <key>Label</key><string>dev.penpot-mcp-keeper</string>
   <key>ProgramArguments</key><array><string>$node</string><string>$dir/keeper.mjs</string></array>
   <key>WorkingDirectory</key><string>$dir</string>
-  <key>EnvironmentVariables</key><dict><key>PENPOT_URL</key><string>${PENPOT_URL:-http://localhost:9001}</string></dict>
+$( [ -n "$PENPOT_URL" ] && echo "  <key>EnvironmentVariables</key><dict><key>PENPOT_URL</key><string>$PENPOT_URL</string></dict>" )
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>60</integer>

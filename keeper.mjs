@@ -21,7 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PENPOT = process.env.PENPOT_URL || 'http://localhost:9001';
+const stateFile0 = join(here, 'state.json');
+const PENPOT = process.env.PENPOT_URL || (() => { try { return JSON.parse(readFileSync(stateFile0, 'utf8')).penpotUrl; } catch { return ''; } })() || 'http://localhost:9001';
 const stateFile = join(here, 'state.json');
 const log = (...a) => {
   const line = `${new Date().toISOString()} ${a.join(' ')}`;
