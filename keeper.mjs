@@ -188,7 +188,8 @@ createServer((req, res) => {
         }
         reply(200, { file: want.fileId, connected: true });
       } catch (e) {
-        log('switch failed:', e.message);
+        log('switch failed:', e.message, 'at', page.url().replace(/file-id=[\w-]+/, 'file-id=…'));
+        await page.screenshot({ path: join(here, 'switch-failed.png') }).catch(() => {});
         reply(502, { error: e.message });
       }
     });
