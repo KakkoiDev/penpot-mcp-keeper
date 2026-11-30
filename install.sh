@@ -21,6 +21,12 @@ cat > "$plist" <<PLIST
   <key>StandardErrorPath</key><string>$dir/keeper.out</string>
 </dict></plist>
 PLIST
-launchctl bootout "gui/$(id -u)/dev.penpot-mcp-keeper" 2>/dev/null || true
+# Reinstalling: unload the old one and wait until launchd has let it go (bootstrap fails with error 5 before that)
+if launchctl bootout "gui/$(id -u)/dev.penpot-mcp-keeper" 2>/dev/null; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    launchctl print "gui/$(id -u)/dev.penpot-mcp-keeper" >/dev/null 2>&1 || break
+    sleep 1
+  done
+fi
 launchctl bootstrap "gui/$(id -u)" "$plist"
 echo "Installed: $plist (log: $dir/keeper.log)"
