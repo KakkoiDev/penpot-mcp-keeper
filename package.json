@@ -1,0 +1,20 @@
+{
+  "name": "penpot-mcp-keeper",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright": "^1.65.1"
+  },
+  "description": "Keeps one Penpot tab open, headless, with its MCP plugin connected, so AI agents can design in a self-hosted Penpot without a browser window.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "login": "node keeper.mjs --login",
+    "probe": "node keeper.mjs --probe",
+    "start": "node keeper.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": "github:KakkoiDev/penpot-mcp-keeper"
+}

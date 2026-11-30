@@ -1,0 +1,8 @@
+node_modules/
+profile/
+session.json
+state.json
+*.log
+keeper.out
+*.png
+*.plist
