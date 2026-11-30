@@ -21,6 +21,9 @@ cat > "$plist" <<PLIST
   <key>StandardErrorPath</key><string>$dir/keeper.out</string>
 </dict></plist>
 PLIST
+# A keeper started by hand shares the browser profile: stop it, the service takes over
+pkill -f "node .*keeper.mjs\$" 2>/dev/null || true
+pkill -f "node keeper.mjs\$" 2>/dev/null || true
 # Reinstalling: unload the old one and wait until launchd has let it go (bootstrap fails with error 5 before that)
 if launchctl bootout "gui/$(id -u)/dev.penpot-mcp-keeper" 2>/dev/null; then
   for _ in 1 2 3 4 5 6 7 8 9 10; do
